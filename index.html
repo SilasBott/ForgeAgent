@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>FORGE · KI-Agent</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;700&display=swap');
+
+:root {
+–bg: #080810;
+–surface: #0f0f1a;
+–surface2: #14141f;
+–border: #1c1c2e;
+–accent: #7c3aed;
+–accent-glow: rgba(124,58,237,0.25);
+–accent2: #06b6d4;
+–accent3: #f59e0b;
+–text: #e2e8f0;
+–muted: #4a4a6a;
+–user-bg: #0e1628;
+–agent-bg: #0e0e20;
+–tool-bg: #12121e;
+–danger: #ef4444;
+–green: #10b981;
+–fe-bg: #090912;
+–tab-h: 56px;
+–header-h: 52px;
+–safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+- { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; }
+
+body {
+background: var(–bg);
+color: var(–text);
+font-family: ‘DM Sans’, sans-serif;
+display: flex;
+flex-direction: column;
+}
+
+/* ── SVG DEFS ── */
+svg.defs { position: absolute; width: 0; height: 0; }
+
+/* ══════════════════════════════════════
+MODAL
+══════════════════════════════════════ */
+.modal-overlay {
+display: none; position: fixed; inset: 0;
+background: rgba(0,0,0,0.88); backdrop-filter: blur(10px);
+z-index: 200; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-overlay.visible { display: flex; }
+.modal {
+background: var(–surface); border: 1px solid var(–border);
+border-radius: 20px; padding: 28px 24px; width: 100%; max-width: 440px;
+box-shadow: 0 24px 80px rgba(0,0,0,0.7), 0 0 0 1px rgba(124,58,237,0.2);
+animation: modalIn 0.25s ease;
+}
+@keyframes modalIn{from{transform:scale(0.94) translateY(12px);opacity:0;}to{transform:none;opacity:1;}}
+.modal-logo { display:flex; align-items:center; gap:10px; margin-bottom:18px; }
+.modal h2 {
+font-family:‘Space Mono’,monospace; font-size:0.95rem; letter-spacing:0.1em;
+background:linear-gradient(90deg,#a78bfa,#06b6d4); -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+margin-bottom:6px;
+}
+.modal-steps {
+background:var(–surface2); border:1px solid var(–border); border-radius:10px;
+padding:12px 14px; margin-bottom:14px; font-size:0.8rem; line-height:1.9; color:#8090b0;
+}
+.modal-steps strong { color:var(–text); }
+.modal-steps a { color:var(–accent2); text-decoration:none; }
+.modal-input-wrap { position:relative; margin-bottom:10px; }
+.modal-input-wrap input {
+width:100%; background:var(–bg); color:var(–text); border:1px solid #2a2a40;
+border-radius:10px; padding:13px 44px 13px 14px; font-family:‘Space Mono’,monospace;
+font-size:0.8rem; outline:none; transition:border-color 0.2s;
+}
+.modal-input-wrap input:focus { border-color:var(–accent); }
+.toggle-vis {
+position:absolute; right:12px; top:50%; transform:translateY(-50%);
+background:none; border:none; color:var(–muted); cursor:pointer; font-size:1rem; padding:4px;
+}
+.modal-error {
+display:none; font-family:‘Space Mono’,monospace; font-size:0.65rem;
+color:var(–danger); margin-bottom:10px; padding:7px 10px;
+background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.2); border-radius:8px;
+}
+.modal-error.visible { display:block; }
+.modal-btn {
+width:100%; background:var(–accent); color:#fff; border:none; border-radius:10px;
+padding:14px; font-family:‘Space Mono’,monospace; font-size:0.8rem; font-weight:700;
+letter-spacing:0.08em; cursor:pointer; box-shadow:0 0 20px var(–accent-glow);
+}
+.modal-hint { margin-top:10px; font-size:0.72rem; color:var(–muted); text-align:center; line-height:1.6; }
+
+/* ══════════════════════════════════════
+HEADER
+══════════════════════════════════════ */
+header {
+height: var(–header-h);
+display: flex; align-items: center; justify-content: space-between;
+padding: 0 16px; border-bottom: 1px solid var(–border);
+background: var(–surface); flex-shrink: 0; position: relative; gap: 10px;
+padding-top: env(safe-area-inset-top, 0px);
+}
+header::after {
+content:’’; position:absolute; bottom:0; left:0; right:0; height:1px;
+background:linear-gradient(90deg,transparent,var(–accent) 40%,var(–accent2) 60%,transparent);
+opacity:0.5;
+}
+.logo { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+.logo-name {
+font-family:‘Space Mono’,monospace; font-weight:700; font-size:0.95rem; letter-spacing:0.15em;
+background:linear-gradient(90deg,#a78bfa,#06b6d4); -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.logo-tag { font-family:‘Space Mono’,monospace; font-size:0.45rem; color:var(–muted); letter-spacing:0.1em; }
+.header-mid { display:flex; align-items:center; gap:6px; }
+.status-dot { width:6px; height:6px; border-radius:50%; background:var(–green); box-shadow:0 0 5px var(–green); animation:pdot 2s infinite; }
+@keyframes pdot{0%,100%{opacity:1;}50%{opacity:0.35;}}
+.status-txt { font-family:‘Space Mono’,monospace; font-size:0.58rem; color:var(–muted); letter-spacing:0.07em; }
+.header-right { display:flex; align-items:center; gap:6px; }
+.model-select {
+background:var(–border); color:var(–text); border:1px solid #2a2a40;
+border-radius:7px; padding:4px 8px; font-family:‘Space Mono’,monospace;
+font-size:0.6rem; cursor:pointer; outline:none; max-width:120px;
+}
+.hdr-btn {
+background:transparent; color:var(–muted); border:1px solid var(–border);
+border-radius:7px; padding:5px 9px; font-family:‘Space Mono’,monospace;
+font-size:0.6rem; cursor:pointer; white-space:nowrap;
+}
+.hdr-btn.key { border-color:rgba(124,58,237,0.4); color:#a78bfa; }
+
+/* ══════════════════════════════════════
+TABS (bottom nav)
+══════════════════════════════════════ */
+.tab-bar {
+height: calc(var(–tab-h) + var(–safe-bottom));
+padding-bottom: var(–safe-bottom);
+display: flex; background: var(–surface); border-top: 1px solid var(–border);
+flex-shrink: 0;
+}
+.tab {
+flex: 1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+gap:3px; cursor:pointer; transition:color 0.15s; color:var(–muted);
+font-family:‘Space Mono’,monospace; font-size:0.55rem; letter-spacing:0.06em;
+border:none; background:none; padding:0;
+}
+.tab .tab-icon { font-size:1.2rem; line-height:1; }
+.tab.active { color:var(–accent2); }
+.tab.active .tab-icon { filter:drop-shadow(0 0 4px var(–accent2)); }
+
+/* ══════════════════════════════════════
+PANELS
+══════════════════════════════════════ */
+.panels {
+flex: 1;
+overflow: hidden;
+position: relative;
+min-height: 0;
+}
+.panel {
+position: absolute; inset: 0;
+display: none; flex-direction: column;
+overflow: hidden;
+}
+.panel.active { display: flex; }
+
+/* ══════════════════════════════════════
+CHAT PANEL
+══════════════════════════════════════ */
+#chatPanel { background: var(–bg); }
+
+#chat {
+flex: 1; overflow-y: auto; padding: 14px 16px;
+display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth;
+}
+#chat::-webkit-scrollbar { width: 0; }
+
+.msg { display:flex; flex-direction:column; animation:fadeUp 0.2s ease; }
+@keyframes fadeUp{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+.msg.user { align-self:flex-end; align-items:flex-end; max-width:85%; }
+.msg.agent { align-self:flex-start; max-width:100%; }
+.msg-label {
+font-family:‘Space Mono’,monospace; font-size:0.52rem; letter-spacing:0.1em;
+margin-bottom:4px; text-transform:uppercase; display:flex; align-items:center; gap:4px;
+}
+.msg.user .msg-label { color:var(–accent2); justify-content:flex-end; }
+.msg.agent .msg-label { color:#a78bfa; }
+.agent-icon { width:11px; height:11px; display:inline-block; }
+
+.bubble {
+padding:10px 14px; border-radius:12px; line-height:1.6;
+font-size:0.875rem; white-space:pre-wrap; word-break:break-word;
+}
+.msg.user .bubble {
+background:var(–user-bg); border:1px solid #1e3050;
+border-radius:12px 12px 3px 12px; color:#c5d5ee;
+}
+.msg.agent .bubble { background:var(–agent-bg); border:1px solid #1e1e38; border-radius:12px 12px 12px 3px; }
+
+.tool-block {
+background:var(–tool-bg); border:1px solid #1c1c30; border-left:3px solid var(–accent3);
+border-radius:8px; padding:8px 12px; font-family:‘Space Mono’,monospace; font-size:0.65rem; margin:4px 0;
+}
+.tool-header { color:var(–accent3); font-weight:700; margin-bottom:3px; font-size:0.6rem; letter-spacing:0.08em; }
+.tool-content { color:#8888aa; line-height:1.4; }
+.tool-result { margin-top:4px; padding-top:4px; border-top:1px solid #1c1c30; color:var(–green); font-size:0.6rem; }
+
+.file-block {
+background:var(–tool-bg); border:1px solid #1e1e30; border-left:3px solid var(–green);
+border-radius:8px; padding:8px 12px; font-family:‘Space Mono’,monospace; font-size:0.65rem;
+margin:4px 0; cursor:pointer;
+}
+.file-block .fh { color:var(–green); font-weight:700; margin-bottom:3px; font-size:0.6rem; letter-spacing:0.08em; }
+.file-block .fc { color:#5a8a6a; line-height:1.3; max-height:50px; overflow:hidden; }
+.file-block .fr { margin-top:4px; padding-top:4px; border-top:1px solid #1c2c1c; color:var(–accent2); font-size:0.58rem; }
+
+.plan-block {
+background:rgba(124,58,237,0.05); border:1px solid rgba(124,58,237,0.2);
+border-radius:8px; padding:8px 12px; font-size:0.8rem; margin:4px 0;
+}
+.plan-title { color:#a78bfa; font-family:‘Space Mono’,monospace; font-size:0.58rem; font-weight:700; letter-spacing:0.09em; margin-bottom:5px; }
+.plan-step { display:flex; gap:6px; align-items:flex-start; padding:2px 0; color:#8090b0; font-size:0.8rem; }
+.step-num {
+background:var(–accent); color:#fff; border-radius:50%; width:14px; height:14px;
+font-size:0.5rem; font-weight:700; display:flex; align-items:center; justify-content:center;
+flex-shrink:0; margin-top:2px; font-family:‘Space Mono’,monospace;
+}
+.think-block {
+background:rgba(6,182,212,0.04); border:1px solid rgba(6,182,212,0.15);
+border-left:3px solid var(–accent2); border-radius:8px;
+padding:8px 12px; font-family:‘Space Mono’,monospace; font-size:0.65rem; margin:4px 0; color:#5090a0;
+}
+.think-block .th { color:var(–accent2); font-weight:700; margin-bottom:3px; font-size:0.6rem; }
+
+.typing-wrap {
+display:flex; gap:5px; align-items:center; padding:10px 14px;
+background:var(–agent-bg); border:1px solid #1e1e38; border-radius:12px 12px 12px 3px; width:fit-content;
+}
+.dot { width:5px; height:5px; border-radius:50%; animation:blink 1.3s infinite; }
+.dot:nth-child(1){background:var(–accent);}
+.dot:nth-child(2){background:var(–accent2);animation-delay:0.2s;}
+.dot:nth-child(3){background:#a78bfa;animation-delay:0.4s;}
+@keyframes blink{0%,80%,100%{transform:scale(0.6);opacity:0.3;}40%{transform:scale(1);opacity:1;}}
+
+/* Input */
+.chat-input {
+padding: 10px 12px;
+padding-bottom: 10px;
+border-top: 1px solid var(–border);
+background: var(–surface);
+display: flex; gap: 8px; align-items: flex-end;
+}
+#userInput {
+flex:1; background:var(–bg); border:1px solid #2a2a40; border-radius:10px;
+padding:10px 12px; color:var(–text); font-family:‘DM Sans’,sans-serif; font-size:0.9rem;
+outline:none; resize:none; max-height:100px; line-height:1.5;
+transition:border-color 0.2s;
+}
+#userInput:focus { border-color:var(–accent); }
+#userInput::placeholder { color:var(–muted); }
+.send-btn {
+background:var(–accent); color:#fff; border:none; border-radius:10px;
+width:42px; height:42px; font-size:1.1rem; cursor:pointer; flex-shrink:0;
+box-shadow:0 0 12px var(–accent-glow); transition:opacity 0.15s; display:flex; align-items:center; justify-content:center;
+}
+.send-btn:active { opacity:0.75; }
+.send-btn.running { background:var(–danger); }
+
+/* Welcome */
+.welcome {
+display:flex; flex-direction:column; align-items:center; justify-content:center;
+height:100%; gap:12px; text-align:center; padding:24px;
+}
+.welcome h1 {
+font-family:‘Space Mono’,monospace; font-size:1.6rem; font-weight:700; letter-spacing:0.15em;
+background:linear-gradient(90deg,#a78bfa,#06b6d4); -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.welcome p { color:var(–muted); font-size:0.85rem; max-width:340px; line-height:1.7; }
+.chips { display:flex; flex-wrap:wrap; gap:7px; justify-content:center; margin-top:6px; }
+.chip {
+background:var(–surface2); border:1px solid var(–border); border-radius:16px;
+padding:7px 13px; font-size:0.75rem; cursor:pointer; transition:all 0.15s; text-align:left;
+}
+.chip:active { border-color:var(–accent); background:var(–accent-glow); }
+
+/* ══════════════════════════════════════
+WORKSPACE PANEL
+══════════════════════════════════════ */
+#workspacePanel { background: var(–fe-bg); }
+
+.ws-header {
+padding: 10px 14px; border-bottom: 1px solid var(–border);
+background: var(–surface); display: flex; align-items: center;
+justify-content: space-between; gap: 8px; flex-shrink: 0;
+}
+.ws-title { font-family:‘Space Mono’,monospace; font-size:0.6rem; font-weight:700; letter-spacing:0.1em; color:var(–accent3); }
+.ws-actions { display:flex; gap:6px; }
+.ws-btn {
+background:transparent; color:var(–muted); border:1px solid var(–border);
+border-radius:6px; padding:5px 10px; font-family:‘Space Mono’,monospace;
+font-size:0.6rem; cursor:pointer; white-space:nowrap; transition:all 0.15s;
+}
+.ws-btn:active { border-color:var(–accent3); color:var(–accent3); }
+.ws-btn.zip { border-color:rgba(16,185,129,0.4); color:var(–green); }
+.ws-btn.zip:active { background:rgba(16,185,129,0.1); }
+
+.fe-new-bar {
+display:none; padding:8px 14px; border-bottom:1px solid var(–border);
+gap:6px; align-items:center; background:var(–surface2); flex-shrink:0;
+}
+.fe-new-bar.visible { display:flex; }
+.fe-new-bar input {
+flex:1; background:var(–bg); color:var(–text); border:1px solid #2a2a40;
+border-radius:6px; padding:6px 8px; font-family:‘Space Mono’,monospace; font-size:0.7rem; outline:none;
+}
+.fe-new-bar button {
+background:var(–accent3); color:#000; border:none; border-radius:6px;
+padding:6px 12px; font-family:‘Space Mono’,monospace; font-size:0.62rem; font-weight:700; cursor:pointer;
+}
+
+.fe-tree { flex:1; overflow-y:auto; padding:6px 0; }
+.fe-tree::-webkit-scrollbar { width:0; }
+.fe-item {
+display:flex; align-items:center; gap:6px; padding:7px 14px; cursor:pointer;
+font-family:‘Space Mono’,monospace; font-size:0.7rem; color:var(–text);
+transition:background 0.1s; user-select:none;
+}
+.fe-item:active { background:#14142a; }
+.fe-item.selected { background:#1a1030; color:#a78bfa; }
+.fe-item.folder { color:var(–accent3); }
+.fe-item .fe-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fe-item .fe-del { font-size:0.65rem; color:var(–danger); padding:2px 5px; cursor:pointer; opacity:0.6; }
+.fe-empty { padding:28px 14px; text-align:center; color:var(–muted); font-family:‘Space Mono’,monospace; font-size:0.62rem; line-height:2.2; }
+
+.fe-editor {
+border-top:1px solid var(–border); display:none; flex-direction:column;
+height:50%; flex-shrink:0; min-height:180px;
+}
+.fe-editor.open { display:flex; }
+.fe-ed-hdr {
+padding:7px 14px; background:var(–surface2); border-bottom:1px solid var(–border);
+display:flex; align-items:center; justify-content:space-between; gap:6px; flex-shrink:0;
+}
+.fe-ed-title { font-family:‘Space Mono’,monospace; font-size:0.62rem; color:var(–accent2); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fe-ed-save { background:var(–accent); color:#fff; border:none; border-radius:5px; padding:4px 10px; font-family:‘Space Mono’,monospace; font-size:0.6rem; font-weight:700; cursor:pointer; }
+.fe-editor textarea { flex:1; background:#060610; color:#90d4a0; border:none; outline:none; padding:10px 14px; font-family:‘Space Mono’,monospace; font-size:0.68rem; line-height:1.6; resize:none; }
+
+/* ══════════════════════════════════════
+SESSIONS PANEL
+══════════════════════════════════════ */
+#sessionsPanel { background: var(–bg); }
+
+.sess-header {
+padding: 12px 16px; border-bottom: 1px solid var(–border);
+background: var(–surface); display: flex; align-items: center;
+justify-content: space-between; flex-shrink: 0;
+}
+.sess-title { font-family:‘Space Mono’,monospace; font-size:0.65rem; font-weight:700; letter-spacing:0.1em; color:#a78bfa; }
+.sess-new-btn {
+background:var(–accent); color:#fff; border:none; border-radius:7px;
+padding:6px 12px; font-family:‘Space Mono’,monospace; font-size:0.62rem; font-weight:700; cursor:pointer;
+}
+
+.sess-list { flex:1; overflow-y:auto; padding:8px; display:flex; flex-direction:column; gap:6px; }
+.sess-list::-webkit-scrollbar { width:0; }
+
+.sess-card {
+background:var(–surface); border:1px solid var(–border); border-radius:12px;
+padding:13px 14px; cursor:pointer; transition:border-color 0.15s; display:flex; align-items:flex-start; gap:10px;
+}
+.sess-card:active { border-color:var(–accent); }
+.sess-card.current { border-color:rgba(124,58,237,0.5); background:rgba(124,58,237,0.05); }
+.sess-icon {
+width:32px; height:32px; border-radius:8px;
+background:linear-gradient(135deg,rgba(124,58,237,0.3),rgba(6,182,212,0.3));
+display:flex; align-items:center; justify-content:center; flex-shrink:0; font-size:0.9rem;
+}
+.sess-info { flex:1; min-width:0; }
+.sess-name { font-family:‘Space Mono’,monospace; font-size:0.72rem; font-weight:700; color:var(–text); margin-bottom:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sess-preview { font-size:0.75rem; color:var(–muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sess-meta { display:flex; align-items:center; gap:6px; margin-top:4px; }
+.sess-date { font-family:‘Space Mono’,monospace; font-size:0.55rem; color:var(–muted); }
+.sess-count { font-family:‘Space Mono’,monospace; font-size:0.55rem; color:var(–accent2); }
+.sess-del { font-size:0.7rem; color:var(–danger); padding:4px 6px; cursor:pointer; opacity:0.6; flex-shrink:0; margin-left:auto; }
+
+.sess-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; gap:10px; color:var(–muted); font-family:‘Space Mono’,monospace; font-size:0.65rem; text-align:center; line-height:2; }
+
+/* Toast */
+.toast {
+position:fixed; bottom:calc(var(–tab-h) + 12px + var(–safe-bottom)); right:14px;
+background:var(–surface2); border:1px solid var(–accent); border-radius:8px;
+padding:8px 14px; font-family:‘Space Mono’,monospace; font-size:0.65rem; color:var(–accent);
+animation:toastIn 0.2s ease, toastOut 0.3s ease 2.2s forwards; z-index:99; pointer-events:none;
+}
+@keyframes toastIn{from{transform:translateX(14px);opacity:0;}to{transform:none;opacity:1;}}
+@keyframes toastOut{to{transform:translateX(8px);opacity:0;}}
+
+/* Info bar */
+.info-bar {
+padding:3px 12px; background:var(–surface); border-top:1px solid var(–border);
+display:flex; justify-content:space-between; align-items:center; flex-shrink:0;
+}
+.info-bar span { font-family:‘Space Mono’,monospace; font-size:0.52rem; color:var(–muted); }
+</style>
+
+</head>
+<body>
+
+<svg class="defs">
+  <defs>
+    <linearGradient id="fg1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<!-- API KEY MODAL -->
+
+<div class="modal-overlay" id="apiModal">
+  <div class="modal">
+    <div class="modal-logo">
+      <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+        <path d="M14 2L25 8V20L14 26L3 20V8L14 2Z" fill="url(#fg1)" fill-opacity="0.2" stroke="url(#fg1)" stroke-width="1.5"/>
+        <path d="M9 9H19V11.5H11.5V13.5H17V16H11.5V20H9V9Z" fill="url(#fg1)"/>
+      </svg>
+      <div>
+        <div style="font-family:'Space Mono',monospace;font-weight:700;font-size:0.9rem;letter-spacing:0.12em;background:linear-gradient(90deg,#a78bfa,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent">FORGE</div>
+        <div style="font-family:'Space Mono',monospace;font-size:0.48rem;color:var(--muted)">API-SETUP</div>
+      </div>
+    </div>
+    <h2>ANTHROPIC API-KEY</h2>
+    <div class="modal-steps">
+      <strong>1.</strong> <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a> öffnen<br>
+      <strong>2.</strong> API Keys → Create Key<br>
+      <strong>3.</strong> <strong style="color:var(--green)">$5 gratis</strong> beim Start
+    </div>
+    <div class="modal-input-wrap">
+      <input type="password" id="apiKeyInput" placeholder="sk-ant-api03-..." onkeydown="if(event.key==='Enter')saveApiKey()"/>
+      <button class="toggle-vis" onclick="toggleVis()">👁</button>
+    </div>
+    <div class="modal-error" id="apiError"></div>
+    <button class="modal-btn" onclick="saveApiKey()">SPEICHERN &amp; STARTEN</button>
+    <div class="modal-hint">Key bleibt lokal in deinem Browser gespeichert.</div>
+  </div>
+</div>
+
+<!-- HEADER -->
+
+<header>
+  <div class="logo">
+    <svg width="24" height="24" viewBox="0 0 28 28" fill="none" style="filter:drop-shadow(0 0 5px var(--accent))">
+      <path d="M14 2L25 8V20L14 26L3 20V8L14 2Z" fill="url(#fg1)" fill-opacity="0.15" stroke="url(#fg1)" stroke-width="1.5"/>
+      <path d="M9 9H19V11.5H11.5V13.5H17V16H11.5V20H9V9Z" fill="url(#fg1)"/>
+    </svg>
+    <div>
+      <div class="logo-name">FORGE</div>
+      <div class="logo-tag">KI-AGENT</div>
+    </div>
+  </div>
+  <div class="header-mid">
+    <div class="status-dot" id="statusDot"></div>
+    <div class="status-txt" id="statusTxt">BEREIT</div>
+  </div>
+  <div class="header-right">
+    <select class="model-select" id="modelSelect" onchange="saveModel()">
+      <option value="claude-sonnet-4-6">Sonnet 4.6 ⚡</option>
+      <option value="claude-opus-4-6">Opus 4.6 🧠</option>
+      <option value="claude-haiku-4-5-20251001">Haiku 4.5 🚀</option>
+    </select>
+    <button class="hdr-btn key" onclick="showApiModal()">⚿</button>
+  </div>
+</header>
+
+<!-- PANELS -->
+
+<div class="panels">
+
+  <!-- CHAT -->
+
+  <div class="panel active" id="chatPanel">
+    <div id="chat">
+      <div class="welcome" id="welcome">
+        <svg width="52" height="52" viewBox="0 0 28 28" fill="none" style="filter:drop-shadow(0 0 18px var(--accent))">
+          <path d="M14 2L25 8V20L14 26L3 20V8L14 2Z" fill="url(#fg1)" fill-opacity="0.2" stroke="url(#fg1)" stroke-width="1.5"/>
+          <path d="M9 9H19V11.5H11.5V13.5H17V16H11.5V20H9V9Z" fill="url(#fg1)"/>
+        </svg>
+        <h1>FORGE</h1>
+        <p>Autonomer KI-Agent. Erstellt vollständige Projekte Datei für Datei.</p>
+        <div class="chips">
+          <div class="chip" onclick="useChip(this)">Flask App mit Login &amp; DB</div>
+          <div class="chip" onclick="useChip(this)">React Portfolio komplett</div>
+          <div class="chip" onclick="useChip(this)">Python Snake Game</div>
+          <div class="chip" onclick="useChip(this)">Node.js REST API</div>
+        </div>
+      </div>
+    </div>
+    <div class="info-bar">
+      <span id="sessionLabel">Neue Session</span>
+      <span id="tokenInfo"></span>
+    </div>
+    <div class="chat-input">
+      <textarea id="userInput" rows="1" placeholder="Aufgabe für FORGE..."
+        oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+      <button class="send-btn" id="sendBtn" onclick="handleSend()">↑</button>
+    </div>
+  </div>
+
+  <!-- WORKSPACE -->
+
+  <div class="panel" id="workspacePanel">
+    <div class="ws-header">
+      <div class="ws-title">WORKSPACE</div>
+      <div class="ws-actions">
+        <button class="ws-btn" onclick="showNewBar('file')">＋ Datei</button>
+        <button class="ws-btn" onclick="showNewBar('folder')">＋ Ordner</button>
+        <button class="ws-btn zip" onclick="downloadZip()">↓ ZIP</button>
+      </div>
+    </div>
+    <div class="fe-new-bar" id="feNewBar">
+      <input id="feNewInput" placeholder="z.B. src/main.py" onkeydown="handleNewKey(event)"/>
+      <button onclick="confirmNew()">OK</button>
+    </div>
+    <div class="fe-tree" id="feTree">
+      <div class="fe-empty">Leer<br>Gib FORGE eine Aufgabe<br>im Chat-Tab.</div>
+    </div>
+    <div class="fe-editor" id="feEditor">
+      <div class="fe-ed-hdr">
+        <div class="fe-ed-title" id="feEdTitle">–</div>
+        <button class="fe-ed-save" onclick="saveFile()">SAVE</button>
+      </div>
+      <textarea id="feEdArea"></textarea>
+    </div>
+  </div>
+
+  <!-- SESSIONS -->
+
+  <div class="panel" id="sessionsPanel">
+    <div class="sess-header">
+      <div class="sess-title">CHAT-VERLAUF</div>
+      <button class="sess-new-btn" onclick="newSession()">＋ Neu</button>
+    </div>
+    <div class="sess-list" id="sessList"></div>
+  </div>
+
+</div>
+
+<!-- TAB BAR -->
+
+<div class="tab-bar">
+  <button class="tab active" id="tab-chat" onclick="switchTab('chat')">
+    <span class="tab-icon">💬</span>
+    CHAT
+  </button>
+  <button class="tab" id="tab-workspace" onclick="switchTab('workspace')">
+    <span class="tab-icon">📁</span>
+    WORKSPACE
+  </button>
+  <button class="tab" id="tab-sessions" onclick="switchTab('sessions')">
+    <span class="tab-icon">🕐</span>
+    SESSIONS
+  </button>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+// STORAGE
+// ═══════════════════════════════════════
+const LS_KEY     = 'forge_api_key';
+const LS_MODEL   = 'forge_model';
+const LS_SESSIONS= 'forge_sessions_v1'; // [{id, name, date, messages, files, history}]
+const LS_CUR_SES = 'forge_current_session';
+
+// ═══════════════════════════════════════
+// API KEY
+// ═══════════════════════════════════════
+let apiKey = '';
+function loadApiKey(){ apiKey=localStorage.getItem(LS_KEY)||''; if(!apiKey) showApiModal(); }
+function showApiModal(){ document.getElementById('apiModal').classList.add('visible'); setTimeout(()=>document.getElementById('apiKeyInput').focus(),150); }
+function toggleVis(){ const i=document.getElementById('apiKeyInput'); i.type=i.type==='password'?'text':'password'; }
+function saveApiKey(){
+  const val=document.getElementById('apiKeyInput').value.trim();
+  const err=document.getElementById('apiError');
+  if(!val.startsWith('sk-ant-')){ err.textContent='Ungültiger Key – muss mit "sk-ant-" beginnen.'; err.classList.add('visible'); return; }
+  err.classList.remove('visible'); apiKey=val; localStorage.setItem(LS_KEY,val);
+  document.getElementById('apiModal').classList.remove('visible'); toast('API-Key gespeichert ✓');
+}
+function loadModel(){ const m=localStorage.getItem(LS_MODEL); if(m) document.getElementById('modelSelect').value=m; }
+function saveModel(){ localStorage.setItem(LS_MODEL,document.getElementById('modelSelect').value); }
+
+// ═══════════════════════════════════════
+// SESSIONS
+// ═══════════════════════════════════════
+let sessions = [];
+let currentSessionId = null;
+
+function loadSessions(){
+  try{ const s=localStorage.getItem(LS_SESSIONS); if(s) sessions=JSON.parse(s); }catch(e){ sessions=[]; }
+  try{ currentSessionId=localStorage.getItem(LS_CUR_SES)||null; }catch(e){}
+  if(!currentSessionId || !sessions.find(s=>s.id===currentSessionId)) newSession(false);
+  else loadSession(currentSessionId);
+}
+
+function saveSessions(){
+  try{ localStorage.setItem(LS_SESSIONS, JSON.stringify(sessions)); }catch(e){}
+  try{ localStorage.setItem(LS_CUR_SES, currentSessionId); }catch(e){}
+}
+
+function getCurrentSession(){
+  return sessions.find(s=>s.id===currentSessionId);
+}
+
+function newSession(switchToChat=true){
+  const id = 'sess_'+Date.now();
+  const sess = { id, name:'Neue Session', date:new Date().toISOString(), messages:[], files:{}, history:[] };
+  sessions.unshift(sess);
+  currentSessionId = id;
+  // Clear UI
+  fileSystem = {};
+  chatHistory = [];
+  chatMessages = [];
+  document.getElementById('chat').innerHTML = '';
+  document.getElementById('chat').innerHTML = `
+    <div class="welcome" id="welcome">
+      <svg width="52" height="52" viewBox="0 0 28 28" fill="none" style="filter:drop-shadow(0 0 18px var(--accent))">
+        <path d="M14 2L25 8V20L14 26L3 20V8L14 2Z" fill="url(#fg1)" fill-opacity="0.2" stroke="url(#fg1)" stroke-width="1.5"/>
+        <path d="M9 9H19V11.5H11.5V13.5H17V16H11.5V20H9V9Z" fill="url(#fg1)"/>
+      </svg>
+      <h1>FORGE</h1>
+      <p>Autonomer KI-Agent. Erstellt vollständige Projekte Datei für Datei.</p>
+      <div class="chips">
+        <div class="chip" onclick="useChip(this)">Flask App mit Login &amp; DB</div>
+        <div class="chip" onclick="useChip(this)">React Portfolio komplett</div>
+        <div class="chip" onclick="useChip(this)">Python Snake Game</div>
+        <div class="chip" onclick="useChip(this)">Node.js REST API</div>
+      </div>
+    </div>`;
+  renderTree();
+  updateSessionLabel();
+  saveSessions();
+  renderSessionsList();
+  if(switchToChat) switchTab('chat');
+}
+
+function loadSession(id){
+  const sess = sessions.find(s=>s.id===id);
+  if(!sess) return;
+  currentSessionId = id;
+  fileSystem = {...(sess.files||{})};
+  chatHistory = [...(sess.history||[])];
+  chatMessages = [...(sess.messages||[])];
+  // Re-render chat
+  document.getElementById('chat').innerHTML='';
+  if(chatMessages.length){
+    document.getElementById('welcome')?.remove();
+    chatMessages.forEach(m=>restoreMessage(m));
+    scrollBottom();
+  } else {
+    document.getElementById('chat').innerHTML=`
+      <div class="welcome" id="welcome">
+        <svg width="52" height="52" viewBox="0 0 28 28" fill="none" style="filter:drop-shadow(0 0 18px var(--accent))">
+          <path d="M14 2L25 8V20L14 26L3 20V8L14 2Z" fill="url(#fg1)" fill-opacity="0.2" stroke="url(#fg1)" stroke-width="1.5"/>
+          <path d="M9 9H19V11.5H11.5V13.5H17V16H11.5V20H9V9Z" fill="url(#fg1)"/>
+        </svg>
+        <h1>FORGE</h1>
+        <p>Autonomer KI-Agent. Erstellt vollständige Projekte Datei für Datei.</p>
+        <div class="chips">
+          <div class="chip" onclick="useChip(this)">Flask App mit Login &amp; DB</div>
+          <div class="chip" onclick="useChip(this)">React Portfolio komplett</div>
+          <div class="chip" onclick="useChip(this)">Python Snake Game</div>
+          <div class="chip" onclick="useChip(this)">Node.js REST API</div>
+        </div>
+      </div>`;
+  }
+  renderTree();
+  updateSessionLabel();
+  saveSessions();
+  renderSessionsList();
+  switchTab('chat');
+}
+
+function saveCurrentSession(){
+  const sess = getCurrentSession();
+  if(!sess) return;
+  sess.files = {...fileSystem};
+  sess.history = [...chatHistory];
+  sess.messages = [...chatMessages];
+  if(chatMessages.length && sess.name==='Neue Session'){
+    const first = chatMessages.find(m=>m.role==='user');
+    if(first) sess.name = first.text.substring(0,40)+(first.text.length>40?'…':'');
+  }
+  sess.date = new Date().toISOString();
+  saveSessions();
+  updateSessionLabel();
+  renderSessionsList();
+}
+
+function deleteSession(id, e){
+  e.stopPropagation();
+  if(sessions.length<=1){ toast('Letzte Session kann nicht gelöscht werden.'); return; }
+  sessions = sessions.filter(s=>s.id!==id);
+  if(currentSessionId===id){
+    currentSessionId = sessions[0].id;
+    loadSession(currentSessionId);
+  }
+  saveSessions();
+  renderSessionsList();
+}
+
+function updateSessionLabel(){
+  const sess=getCurrentSession();
+  document.getElementById('sessionLabel').textContent = sess ? sess.name.substring(0,30) : 'Session';
+}
+
+function renderSessionsList(){
+  const list=document.getElementById('sessList');
+  if(!sessions.length){ list.innerHTML='<div class="sess-empty">Keine Sessions.<br>Starte einen neuen Chat!</div>'; return; }
+  list.innerHTML='';
+  sessions.forEach(sess=>{
+    const isCurrent = sess.id===currentSessionId;
+    const div=document.createElement('div');
+    div.className='sess-card'+(isCurrent?' current':'');
+    const date=new Date(sess.date);
+    const dateStr=date.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    const msgCount = (sess.messages||[]).length;
+    const fileCount = Object.keys(sess.files||{}).filter(k=>sess.files[k].type==='file').length;
+    const preview = sess.messages?.find(m=>m.role==='agent')?.text?.substring(0,60)||'Noch keine Antwort';
+    div.innerHTML=`
+      <div class="sess-icon">${isCurrent?'▶':'💬'}</div>
+      <div class="sess-info">
+        <div class="sess-name">${escHtml(sess.name)}</div>
+        <div class="sess-preview">${escHtml(preview)}</div>
+        <div class="sess-meta">
+          <span class="sess-date">${dateStr}</span>
+          <span class="sess-count">${msgCount} Nachrichten · ${fileCount} Dateien</span>
+        </div>
+      </div>
+      <span class="sess-del" onclick="deleteSession('${sess.id}',event)">🗑</span>`;
+    div.onclick=()=>loadSession(sess.id);
+    list.appendChild(div);
+  });
+}
+
+// ═══════════════════════════════════════
+// FILE SYSTEM
+// ═══════════════════════════════════════
+let fileSystem={}, selectedPath=null, newBarMode=null;
+
+function norm(p){ return p.replace(/\/+/g,'/').replace(/^\//,''); }
+function fsCreateFile(path,content=''){
+  path=norm(path);
+  const parts=path.split('/');
+  for(let i=1;i<parts.length;i++){const f=parts.slice(0,i).join('/')+'/';if(!fileSystem[f])fileSystem[f]={type:'folder'};}
+  fileSystem[path]={type:'file',content}; renderTree(); toast('📄 '+path.split('/').pop());
+}
+function fsCreateFolder(path){ path=norm(path); if(!path.endsWith('/'))path+='/'; fileSystem[path]={type:'folder'}; renderTree(); }
+function fsDelete(path){
+  Object.keys(fileSystem).forEach(k=>{if(k===path||k.startsWith(path))delete fileSystem[k];});
+  if(selectedPath&&(selectedPath===path||selectedPath.startsWith(path))){ selectedPath=null; document.getElementById('feEditor').classList.remove('open'); }
+  renderTree();
+}
+function fileIcon(n){ const e=n.split('.').pop().toLowerCase(); return {py:'🐍',js:'☕',ts:'📘',html:'🌐',css:'🎨',json:'📋',md:'📝',txt:'📄',sh:'⚙',yml:'⚙',yaml:'⚙',jsx:'⚛',tsx:'⚛',vue:'💚',sql:'🗄',env:'🔑',dockerfile:'🐳',rs:'🦀',go:'🐹',php:'🐘',rb:'💎'}[e]||'📄'; }
+function renderTree(){
+  const tree=document.getElementById('feTree'), keys=Object.keys(fileSystem).sort();
+  if(!keys.length){ tree.innerHTML='<div class="fe-empty">Leer<br>Gib FORGE eine Aufgabe<br>im Chat-Tab.</div>'; return; }
+  tree.innerHTML='';
+  keys.forEach(path=>{
+    const item=fileSystem[path], isFolder=item.type==='folder';
+    const depth=path.split('/').length-(isFolder?2:1);
+    const name=isFolder?path.split('/').filter(Boolean).pop()||path:path.split('/').pop();
+    const div=document.createElement('div');
+    div.className=`fe-item ${isFolder?'folder':''} ${selectedPath===path?'selected':''}`;
+    div.style.paddingLeft=(14+depth*14)+'px';
+    div.innerHTML=`<span>${isFolder?'📁':fileIcon(name)}</span><span class="fe-name">${name}</span><span class="fe-del" onclick="event.stopPropagation();fsDelete('${path.replace(/'/g,"\\'")}')">✕</span>`;
+    if(!isFolder) div.onclick=()=>openFile(path);
+    else div.onclick=()=>{selectedPath=path;renderTree();};
+    tree.appendChild(div);
+  });
+}
+function openFile(path){ selectedPath=path; document.getElementById('feEditor').classList.add('open'); document.getElementById('feEdTitle').textContent=path; document.getElementById('feEdArea').value=fileSystem[path]?.content||''; renderTree(); switchTab('workspace'); }
+function saveFile(){ if(!selectedPath||fileSystem[selectedPath]?.type!=='file')return; fileSystem[selectedPath].content=document.getElementById('feEdArea').value; saveCurrentSession(); toast('Gespeichert ✓'); }
+function showNewBar(mode){ newBarMode=mode; const bar=document.getElementById('feNewBar'); bar.classList.add('visible'); const inp=document.getElementById('feNewInput'); inp.placeholder=mode==='file'?'z.B. src/main.py':'z.B. src/'; inp.value=''; inp.focus(); }
+function handleNewKey(e){ if(e.key==='Enter')confirmNew(); if(e.key==='Escape')document.getElementById('feNewBar').classList.remove('visible'); }
+function confirmNew(){ const v=document.getElementById('feNewInput').value.trim(); if(!v)return; if(newBarMode==='file')fsCreateFile(v,''); else fsCreateFolder(v); document.getElementById('feNewBar').classList.remove('visible'); }
+
+async function downloadZip(){
+  const files=Object.entries(fileSystem).filter(([,v])=>v.type==='file');
+  if(!files.length){ alert('Keine Dateien.'); return; }
+  const zip=new JSZip(); files.forEach(([p,v])=>zip.file(p,v.content||''));
+  const blob=await zip.generateAsync({type:'blob'}); const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download='forge_projekt.zip'; a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ═══════════════════════════════════════
+// CHAT
+// ═══════════════════════════════════════
+let chatHistory=[], chatMessages=[];
+
+function restoreMessage({role,text,blocks}){
+  const chat=document.getElementById('chat');
+  document.getElementById('welcome')?.remove();
+  const div=document.createElement('div'); div.className=`msg ${role}`;
+  if(role==='user'){ div.innerHTML=`<div class="msg-label" style="color:var(--accent2)">YOU</div>`; const b=document.createElement('div'); b.className='bubble'; b.textContent=text||''; div.appendChild(b); }
+  else{ div.innerHTML=`<div class="msg-label">${forgeLabelHTML()} FORGE</div>`; div.appendChild(renderBlocks(blocks||[],text||'')); }
+  chat.appendChild(div);
+}
+
+// ═══════════════════════════════════════
+// SYSTEM PROMPT
+// ═══════════════════════════════════════
+const SYSTEM_PROMPT=`Du bist FORGE, ein autonomer KI-Entwicklungsagent. Du erstellst echte, vollständige Projektdateien.
+
+DATEI ERSTELLEN:
+<file path="src/main.py">
+# vollständiger Code - KEIN Platzhalter!
+</file>
+
+ORDNER ERSTELLEN:
+<mkdir path="src/utils/" />
+
+PLAN:
+<plan>
+Schritt 1: ...
+</plan>
+
+DENKEN:
+<think>kurze Überlegung</think>
+
+TOOL:
+<tool name="terminal">pip install flask</tool>
+
+REGELN: Vollständige lauffähige Dateien. Sinnvolle Ordnerstruktur. Kurze deutsche Erklärung.`;
+
+// ═══════════════════════════════════════
+// UI HELPERS
+// ═══════════════════════════════════════
+function forgeLabelHTML(){ return `<svg class="agent-icon" viewBox="0 0 28 28" fill="none"><path d="M14 2L25 8V20L14 26L3 20V8L14 2Z" fill="url(#fg1)" fill-opacity="0.3" stroke="url(#fg1)" stroke-width="1.5"/><path d="M9 9H19V11.5H11.5V13.5H17V16H11.5V20H9V9Z" fill="url(#fg1)"/></svg>`; }
+function setStatus(txt,busy=false){ document.getElementById('statusTxt').textContent=txt; const d=document.getElementById('statusDot'); d.style.background=busy?'var(--accent3)':'var(--green)'; d.style.boxShadow=busy?'0 0 5px var(--accent3)':'0 0 5px var(--green)'; }
+function autoResize(el){ el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,100)+'px'; }
+function handleKey(e){ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();handleSend();} }
+function useChip(el){ document.getElementById('userInput').value=el.textContent; handleSend(); }
+function scrollBottom(){ const c=document.getElementById('chat'); c.scrollTop=c.scrollHeight; }
+function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function toast(msg){ const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2700); }
+
+function switchTab(name){
+  ['chat','workspace','sessions'].forEach(t=>{
+    document.getElementById(t+'Panel').classList.toggle('active',t===name);
+    document.getElementById('tab-'+t).classList.toggle('active',t===name);
+  });
+  if(name==='sessions') renderSessionsList();
+}
+
+// ═══════════════════════════════════════
+// RENDER BLOCKS
+// ═══════════════════════════════════════
+function renderBlocks(blocks,remaining){
+  const wrap=document.createElement('div'); wrap.style.cssText='display:flex;flex-direction:column;gap:6px;max-width:100%;';
+  blocks.forEach(b=>{
+    if(b.type==='file'){ const d=document.createElement('div'); d.className='file-block'; d.onclick=()=>openFile(b.path); d.innerHTML=`<div class="fh">▶ ${escHtml(b.path)}</div><div class="fc">${escHtml(b.content.substring(0,160))}${b.content.length>160?'…':''}</div><div class="fr">Im Editor öffnen →</div>`; wrap.appendChild(d); }
+    else if(b.type==='mkdir'){ const d=document.createElement('div'); d.className='tool-block'; d.style.borderLeftColor='var(--accent3)'; d.innerHTML=`<div class="tool-header" style="color:var(--accent3)">📁 ${escHtml(b.path)}</div><div class="tool-result">✓</div>`; wrap.appendChild(d); }
+    else if(b.type==='plan'){ const steps=b.content.split('\n').filter(l=>l.trim()); const d=document.createElement('div'); d.className='plan-block'; d.innerHTML=`<div class="plan-title">▸ PLAN</div>`; steps.forEach((s,i)=>{ const r=document.createElement('div'); r.className='plan-step'; r.innerHTML=`<div class="step-num">${i+1}</div><span>${escHtml(s.replace(/^Schritt\s*\d+:\s*/i,''))}</span>`; d.appendChild(r); }); wrap.appendChild(d); }
+    else if(b.type==='think'){ const d=document.createElement('div'); d.className='think-block'; d.innerHTML=`<div class="th">◆ DENKEN</div>${escHtml(b.content)}`; wrap.appendChild(d); }
+    else if(b.type==='tool'){ const icons={terminal:'$',web_search:'⌕',code_exec:'▶'}; const d=document.createElement('div'); d.className='tool-block'; d.innerHTML=`<div class="tool-header">${icons[b.name]||'◈'} ${escHtml(b.name.toUpperCase())}</div><div class="tool-content">${escHtml(b.content)}</div><div class="tool-result">✓</div>`; wrap.appendChild(d); }
+  });
+  if(remaining.trim()){ const b=document.createElement('div'); b.className='bubble'; b.textContent=remaining.trim(); wrap.appendChild(b); }
+  return wrap;
+}
+
+function parseAndExecute(text){
+  const blocks=[]; let remaining=text;
+  remaining=remaining.replace(/<file path="([^"]+)">([\s\S]*?)<\/file>/gi,(_,path,content)=>{ const p=path.trim(),c=content.trim(); fsCreateFile(p,c); blocks.push({type:'file',path:p,content:c}); return ''; });
+  remaining=remaining.replace(/<mkdir path="([^"]+)"\s*\/?>/gi,(_,path)=>{ fsCreateFolder(path.trim()); blocks.push({type:'mkdir',path:path.trim()}); return ''; });
+  remaining=remaining.replace(/<plan>([\s\S]*?)<\/plan>/gi,(_,c)=>{ blocks.push({type:'plan',content:c.trim()}); return ''; });
+  remaining=remaining.replace(/<think>([\s\S]*?)<\/think>/gi,(_,c)=>{ blocks.push({type:'think',content:c.trim()}); return ''; });
+  remaining=remaining.replace(/<tool name="([^"]+)">([\s\S]*?)<\/tool>/gi,(_,name,c)=>{ blocks.push({type:'tool',name:name.trim(),content:c.trim()}); return ''; });
+  return {blocks,remaining};
+}
+
+// ═══════════════════════════════════════
+// API CALL
+// ═══════════════════════════════════════
+async function callAnthropicSimple(messages,model){
+  const resp=await fetch('https://api.anthropic.com/v1/messages',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model,max_tokens:8192,stream:false,system:SYSTEM_PROMPT,messages})
+  });
+  const raw=await resp.text();
+  let data; try{ data=JSON.parse(raw); }catch(e){ throw new Error('Parse error: '+raw.substring(0,200)); }
+  if(!resp.ok){
+    if(resp.status===401) throw new Error('Ungültiger API-Key. ⚿ KEY drücken.');
+    if(resp.status===429) throw new Error('Rate-Limit – kurz warten.');
+    if(resp.status===402) throw new Error('Guthaben aufgebraucht.');
+    throw new Error((data?.error?.message)||`Fehler ${resp.status}`);
+  }
+  if(data.error) throw new Error(data.error.message||'API Fehler');
+  const block=Array.isArray(data.content)&&data.content.find(b=>b.type==='text');
+  const text=block?block.text:'';
+  if(!text) throw new Error('Leere Antwort. '+raw.substring(0,200));
+  const tokens=(data.usage?.input_tokens||0)+(data.usage?.output_tokens||0);
+  if(tokens) document.getElementById('tokenInfo').textContent=`~${tokens.toLocaleString()} tokens`;
+  return text;
+}
+
+// ═══════════════════════════════════════
+// SEND
+// ═══════════════════════════════════════
+let isRunning=false, timeoutTimer=null;
+
+function showTyping(){ document.getElementById('welcome')?.remove(); const chat=document.getElementById('chat'); const div=document.createElement('div'); div.className='msg agent'; div.id='typing'; div.innerHTML=`<div class="msg-label">${forgeLabelHTML()} FORGE</div><div class="typing-wrap"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`; chat.appendChild(div); scrollBottom(); }
+function removeTyping(){ document.getElementById('typing')?.remove(); }
+
+function finishRun(status='BEREIT'){
+  isRunning=false; clearTimeout(timeoutTimer);
+  document.getElementById('timeoutBar')?.classList?.remove('visible');
+  const btn=document.getElementById('sendBtn'); btn.textContent='↑'; btn.classList.remove('running'); btn.disabled=false;
+  setStatus(status,false); removeTyping();
+}
+
+async function handleSend(){
+  if(!apiKey){ showApiModal(); return; }
+  if(isRunning){ finishRun('GESTOPPT'); return; }
+  const input=document.getElementById('userInput'), text=input.value.trim(); if(!text) return;
+  input.value=''; input.style.height='auto';
+  // Add user bubble
+  document.getElementById('welcome')?.remove();
+  const chat=document.getElementById('chat');
+  const uDiv=document.createElement('div'); uDiv.className='msg user';
+  uDiv.innerHTML=`<div class="msg-label" style="color:var(--accent2)">YOU</div>`;
+  const uBub=document.createElement('div'); uBub.className='bubble'; uBub.textContent=text; uDiv.appendChild(uBub); chat.appendChild(uDiv); scrollBottom();
+  chatHistory.push({role:'user',content:text}); chatMessages.push({role:'user',text});
+  isRunning=true;
+  const btn=document.getElementById('sendBtn'); btn.textContent='■'; btn.classList.add('running');
+  setStatus('ARBEITET...',true); showTyping();
+  // Timeout warning after 30s
+  timeoutTimer=setTimeout(()=>{ toast('⚠ Dauert länger als erwartet...'); },30000);
+  const model=document.getElementById('modelSelect').value;
+  const fileCtx=Object.keys(fileSystem).length>0?'\n[Dateien: '+Object.keys(fileSystem).join(', ')+']':'';
+  const apiMessages=chatHistory.slice(-9,-1).map(m=>({role:m.role,content:m.content}));
+  apiMessages.push({role:'user',content:text+fileCtx});
+  try{
+    const fullText=await callAnthropicSimple(apiMessages,model);
+    removeTyping();
+    const {blocks,remaining}=parseAndExecute(fullText);
+    const msgDiv=document.createElement('div'); msgDiv.className='msg agent';
+    msgDiv.innerHTML=`<div class="msg-label">${forgeLabelHTML()} FORGE</div>`;
+    msgDiv.appendChild(renderBlocks(blocks,remaining)); chat.appendChild(msgDiv); scrollBottom();
+    chatHistory.push({role:'assistant',content:fullText}); chatMessages.push({role:'agent',blocks,text:remaining});
+    saveCurrentSession();
+  }catch(err){
+    removeTyping();
+    const errDiv=document.createElement('div'); errDiv.className='msg agent';
+    errDiv.innerHTML=`<div class="msg-label" style="color:var(--danger)">⚠ FEHLER</div><div class="bubble" style="border-color:var(--danger);color:#f87171;">${escHtml(err.message)}</div>`;
+    chat.appendChild(errDiv); scrollBottom();
+  }
+  finishRun('BEREIT');
+}
+
+// ═══════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════
+loadApiKey();
+loadModel();
+loadSessions();
+</script>
+
+</body>
+</html>
